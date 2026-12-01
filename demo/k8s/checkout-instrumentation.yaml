@@ -5,11 +5,13 @@ metadata:
 spec:
   image: otel-injector-images:demo
   endpoint: http://lgtm.observability.svc.cluster.local:4318
-  # Java adds detailed traces; OBI continues supplying HTTP metrics.
+  # Java adds traces plus custom metrics/logs; OBI keeps the HTTP RED metrics.
+  # Agent 2.30.0 has no documented switch for its own http.* metrics, so they overlap with OBI.
+  # lgtm receives OTLP only (no stdout tailing), so exporting logs does not double-ship.
   signals:
     traces: true
-    metrics: false
-    logs: false
+    metrics: true
+    logs: true
   timeoutSeconds: 300
   rules:
     - name: checkout-depth

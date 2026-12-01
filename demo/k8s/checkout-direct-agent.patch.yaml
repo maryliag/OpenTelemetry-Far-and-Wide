@@ -20,8 +20,13 @@ spec:
             - {name: OTEL_RESOURCE_ATTRIBUTES, value: service.namespace=demo-apps}
             - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: 'http://lgtm.observability.svc.cluster.local:4318'}
             - {name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf}
-            - {name: OTEL_METRICS_EXPORTER, value: none}
-            - {name: OTEL_LOGS_EXPORTER, value: none}
+            # Checkout exports metrics and logs so custom app.checkout.*/app.pricing.* metrics leave the pod.
+            # Overlap: the Java agent also emits http.server.*/http.client.* metrics that OBI already
+            # produces. No documented per-signal switch exists for agent 2.30.0 (only disabling the whole
+            # instrumentation, which would drop its traces), so the overlap is accepted; filter at the collector.
+            # Logs: lgtm only receives OTLP and does not tail stdout (observability/README.md), so no double-shipping.
+            - {name: OTEL_METRICS_EXPORTER, value: otlp}
+            - {name: OTEL_LOGS_EXPORTER, value: otlp}
             - {name: OTEL_INSTRUMENTATION_METHODS_INCLUDE, value: 'demo.checkout.PricingEngine[calculate]'}
           volumeMounts:
             - {name: java-agent, mountPath: /java-agent, readOnly: true}
