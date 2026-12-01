@@ -10,6 +10,16 @@ import (
 	"time"
 )
 
+// failed logs one line per failure and keeps error text out of the response.
+func failed(w http.ResponseWriter, downstream string, err error) {
+	class := "http_status"
+	if err != nil {
+		class = fmt.Sprintf("%T", err)
+	}
+	log.Printf("level=error msg=%q error.type=dependency error.class=%q dependency=%q", "dependency failed", class, downstream)
+	http.Error(w, "upstream dependency failed", http.StatusBadGateway)
+}
+
 func main() {
 	name := os.Getenv("SERVICE_NAME")
 	domains := map[string]any{
@@ -30,19 +40,19 @@ func main() {
 		for _, downstream := range strings.FieldsFunc(os.Getenv("DOWNSTREAM_SERVICES"), func(c rune) bool { return c == ',' }) {
 			request, err := http.NewRequestWithContext(r.Context(), http.MethodGet, "http://"+downstream+":8080/work", nil)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				failed(w, downstream, err)
 				return
 			}
 			response, err := client.Do(request)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				failed(w, downstream, err)
 				return
 			}
 			var body json.RawMessage
 			err = json.NewDecoder(response.Body).Decode(&body)
 			response.Body.Close()
 			if err != nil || response.StatusCode != http.StatusOK {
-				http.Error(w, "dependency failed: "+downstream, http.StatusBadGateway)
+				failed(w, downstream, err)
 				return
 			}
 			dependencies = append(dependencies, body)
