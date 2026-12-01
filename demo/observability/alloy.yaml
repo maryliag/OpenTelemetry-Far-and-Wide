@@ -1,0 +1,67 @@
+# Grafana Alloy OTLP gateway for the demo. The pipeline lives in
+# demo/observability/alloy/config-*.alloy and is loaded into ConfigMap
+# alloy-config by `make -C demo alloy` or `make -C demo alloy-cloud`.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alloy
+  namespace: observability
+spec:
+  replicas: 1   # tail sampling needs every span of a trace on one instance
+  selector:
+    matchLabels:
+      app: demo-alloy
+  template:
+    metadata:
+      labels:
+        app: demo-alloy
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      automountServiceAccountToken: false
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.15.0
+          args:
+            - run
+            - /etc/alloy/config.alloy
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --storage.path=/tmp/alloy
+          env:
+            # Only set when the grafana-cloud-otlp Secret exists (alloy-cloud).
+            - name: GRAFANA_CLOUD_OTLP_ENDPOINT
+              valueFrom: {secretKeyRef: {name: grafana-cloud-otlp, key: GRAFANA_CLOUD_OTLP_ENDPOINT, optional: true}}
+            - name: GRAFANA_CLOUD_INSTANCE_ID
+              valueFrom: {secretKeyRef: {name: grafana-cloud-otlp, key: GRAFANA_CLOUD_INSTANCE_ID, optional: true}}
+            - name: GRAFANA_CLOUD_API_KEY
+              valueFrom: {secretKeyRef: {name: grafana-cloud-otlp, key: GRAFANA_CLOUD_API_KEY, optional: true}}
+          ports:
+            - {name: otlp-grpc, containerPort: 4317}
+            - {name: otlp-http, containerPort: 4318}
+            - {name: http, containerPort: 12345}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alloy}
+            - {name: storage, mountPath: /tmp/alloy}
+      volumes:
+        - name: config
+          configMap:
+            name: alloy-config
+        - name: storage
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alloy
+  namespace: observability
+spec:
+  selector:
+    app: demo-alloy
+  ports:
+    - {name: otlp-grpc, port: 4317, targetPort: otlp-grpc}
+    - {name: otlp-http, port: 4318, targetPort: otlp-http}

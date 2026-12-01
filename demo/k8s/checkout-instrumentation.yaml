@@ -4,7 +4,9 @@ metadata:
   name: cluster
 spec:
   image: otel-injector-images:demo
-  endpoint: http://lgtm.observability.svc.cluster.local:4318
+  # Alloy tail-samples traces, so keep head sampling parentbased with ratio 1
+  # (no OTEL_TRACES_SAMPLER override) to let it see whole traces.
+  endpoint: http://alloy.observability.svc.cluster.local:4318
   # Java adds detailed traces; OBI continues supplying HTTP metrics.
   signals:
     traces: true
