@@ -3,6 +3,7 @@ package demo.commerce;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.sun.net.httpserver.HttpServer;
+import io.opentelemetry.api.trace.Span;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,6 +22,12 @@ public final class Service {
   private static final String NAME = System.getenv("SERVICE_NAME");
   private static final HttpClient CLIENT = HttpClient.newBuilder()
       .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
+
+  private static void logFailure(String type, String dependency, Exception error) {
+    System.err.println("level=error msg=\"dependency failed\" service=" + NAME + " error.type=" + type
+        + " error.class=" + error.getClass().getName() + " dependency=" + dependency);
+    Span.current().setAttribute("error.type", type);
+  }
 
   private static Map<String, ?> details() throws Exception {
     return switch (NAME) {
@@ -60,11 +67,13 @@ public final class Service {
     server.createContext("/work", exchange -> {
       int status = 200;
       String result;
+      String dependency = "none";
       try {
         var details = details();
         var dependencies = new ArrayList<JsonElement>();
         for (String downstream : System.getenv().getOrDefault("DOWNSTREAM_SERVICES", "").split(",")) {
           if (downstream.isBlank()) continue;
+          dependency = downstream;
           var request = HttpRequest.newBuilder(URI.create("http://" + downstream + ":8080/work"))
               .timeout(Duration.ofSeconds(3)).GET().build();
           var response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
@@ -73,7 +82,8 @@ public final class Service {
         }
         result = JSON.toJson(Map.of("service", NAME, "language", "Java", "details", details, "dependencies", dependencies));
       } catch (Exception error) {
-        error.printStackTrace();
+        boolean datastore = error instanceof java.sql.SQLException;
+        logFailure(datastore ? "datastore" : "dependency", datastore ? "postgresql" : dependency, error);
         status = 502;
         result = JSON.toJson(Map.of("service", NAME, "error", "dependency unavailable"));
       }

@@ -30,7 +30,8 @@ app.MapGet("/work", async (IHttpClientFactory clients, CancellationToken cancell
     }
     catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException)
     {
-        app.Logger.LogError(error, "Dependency failed for {Service}", name);
+        app.Logger.LogError("dependency failed service={Service} error.type=dependency error.class={ErrorClass} dependency=downstream", name, error.GetType().Name);
+        System.Diagnostics.Activity.Current?.SetTag("error.type", "dependency");
         return Results.Json(new { service = name, error = "dependency unavailable" }, statusCode: 502);
     }
 });

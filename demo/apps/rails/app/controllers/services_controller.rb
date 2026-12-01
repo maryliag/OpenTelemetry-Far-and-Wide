@@ -15,7 +15,8 @@ class ServicesController < ActionController::API
     end
     render json: { service: Commerce::NAME, language: "Rails", details: details, dependencies: dependencies }
   rescue StandardError => error
-    Rails.logger.error("#{Commerce::NAME}: #{error.class}: #{error.message}")
+    type = error.class.name.start_with?("Redis::", "PG::", "ActiveRecord::") ? "datastore" : "dependency"
+    Rails.logger.error("level=error msg=\"dependency failed\" service=#{Commerce::NAME} error.type=#{type} error.class=#{error.class.name} dependency=#{type == "datastore" ? "store" : "downstream"}")
     render json: { service: Commerce::NAME, error: "dependency unavailable" }, status: :bad_gateway
   end
 

@@ -49,5 +49,10 @@ def work():
                 dependencies.append(response.json())
         return jsonify(service=name, language="Python", details=result, dependencies=dependencies)
     except (psycopg.Error, redis.RedisError, requests.RequestException, ValueError):
-        app.logger.exception("Dependency failed for %s", name)
+        kind = "datastore" if isinstance(error, (psycopg.Error, redis.RedisError)) else "dependency"
+        target = "postgresql" if isinstance(error, psycopg.Error) else "redis" if isinstance(error, redis.RedisError) else "downstream"
+        app.logger.error(
+            "dependency failed service=%s error.type=%s error.class=%s dependency=%s",
+            name, kind, type(error).__name__, target,
+        )
         return jsonify(service=name, error="dependency unavailable"), 502
