@@ -10,6 +10,9 @@ dependencies {
     implementation 'org.hibernate.orm:hibernate-core:6.6.59.Final'
     implementation 'org.hibernate.orm:hibernate-hikaricp:6.6.59.Final'
     runtimeOnly 'org.postgresql:postgresql:42.7.14'
+    // API only: the injected Java agent (2.30.0, built on API 1.64.0) owns the SDK.
+    // Without the agent these calls are no-ops.
+    implementation 'io.opentelemetry:opentelemetry-api:1.64.0'
 }
 
 application {
