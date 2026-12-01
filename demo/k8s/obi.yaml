@@ -56,12 +56,21 @@ data:
             app: redis
     ebpf:
       context_propagation: headers
+    # Probe-only paths: kubelet startup/readiness probes hit /healthz on the
+    # demo services (demo/k8s/applications.yaml). Drop them from traces and
+    # route metrics. Pod status, kube events and `up` still show probe failures.
+    # Doc: https://opentelemetry.io/docs/zero-code/obi/configure/routes-decorator/
+    routes:
+      ignored_patterns:
+        - /healthz
+      ignore_mode: all
     metrics:
       features: [application]
     otel_metrics_export:
       endpoint: http://lgtm.observability.svc.cluster.local:4318
       protocol: http/protobuf
-      interval: 5s
+      # Proposal for Cloud cost: 30s instead of 5s. Demo videos may want 5s.
+      interval: 30s
     otel_traces_export:
       endpoint: http://lgtm.observability.svc.cluster.local:4318
       protocol: http/protobuf
