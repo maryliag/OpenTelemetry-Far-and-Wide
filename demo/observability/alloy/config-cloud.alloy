@@ -1,0 +1,101 @@
+// Demo Alloy pipeline. Receives OTLP from Java agents, the injector and OBI.
+// Traces: memory_limiter -> tail_sampling -> batch -> exporters.
+// Metrics and logs bypass sampling: memory_limiter -> batch -> exporters.
+// Head sampling must stay parentbased with ratio 1 so tail sampling sees whole traces.
+
+otelcol.receiver.otlp "default" {
+  grpc { endpoint = "0.0.0.0:4317" }
+  http { endpoint = "0.0.0.0:4318" }
+  output {
+    traces  = [otelcol.processor.memory_limiter.traces.input]
+    metrics = [otelcol.processor.memory_limiter.other.input]
+    logs    = [otelcol.processor.memory_limiter.other.input]
+  }
+}
+
+otelcol.processor.memory_limiter "traces" {
+  check_interval   = "1s"
+  limit_percentage = 80
+  spike_limit_percentage = 25
+  output { traces = [otelcol.processor.tail_sampling.default.input] }
+}
+
+otelcol.processor.memory_limiter "other" {
+  check_interval   = "1s"
+  limit_percentage = 80
+  spike_limit_percentage = 25
+  output {
+    metrics = [otelcol.processor.batch.other.input]
+    logs    = [otelcol.processor.batch.other.input]
+  }
+}
+
+// PROPOSAL: policies are ORed; a trace is kept if any policy matches.
+// The 20% rate for everything else is a starting point, not a measured value.
+// decision_wait must exceed the longest expected trace (checkout falls back after a 2s timeout).
+otelcol.processor.tail_sampling "default" {
+  decision_wait = "10s"
+  num_traces    = 50000
+
+  policy {
+    name = "errors"
+    type = "status_code"
+    status_code { status_codes = ["ERROR"] }
+  }
+  policy {
+    name = "checkout-failed-outcomes"
+    type = "string_attribute"
+    string_attribute {
+      key    = "app.checkout.outcome"
+      values = ["failed_before_commit", "committed_downstream_failed"]
+    }
+  }
+  // Pricing fallback to the store: keep preferentially (span attribute on the pricing span).
+  policy {
+    name = "pricing-fallback"
+    type = "string_attribute"
+    string_attribute {
+      key    = "app.pricing.source"
+      values = ["store"]
+    }
+  }
+  policy {
+    name = "baseline-20-percent"
+    type = "probabilistic"
+    probabilistic { sampling_percentage = 20 }
+  }
+
+  output { traces = [otelcol.processor.batch.traces.input] }
+}
+
+otelcol.processor.batch "traces" {
+  output { traces = [otelcol.exporter.otlphttp.lgtm.input, otelcol.exporter.otlphttp.cloud.input] }
+}
+
+otelcol.processor.batch "other" {
+  output {
+    metrics = [otelcol.exporter.otlphttp.lgtm.input, otelcol.exporter.otlphttp.cloud.input]
+    logs    = [otelcol.exporter.otlphttp.lgtm.input, otelcol.exporter.otlphttp.cloud.input]
+  }
+}
+
+// Local demo backend, kept so the demo works offline.
+otelcol.exporter.otlphttp "lgtm" {
+  client {
+    endpoint = "http://lgtm.observability.svc.cluster.local:4318"
+    tls { insecure = true }
+  }
+}
+
+// Grafana Cloud. Values come from Secret grafana-cloud-otlp (see README "Send to Grafana Cloud").
+otelcol.auth.basic "cloud" {
+  username = sys.env("GRAFANA_CLOUD_INSTANCE_ID")
+  password = sys.env("GRAFANA_CLOUD_API_KEY")
+}
+
+otelcol.exporter.otlphttp "cloud" {
+  client {
+    endpoint = sys.env("GRAFANA_CLOUD_OTLP_ENDPOINT")
+    auth     = otelcol.auth.basic.cloud.handler
+  }
+}

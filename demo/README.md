@@ -67,6 +67,7 @@ make -C demo load
 ```bash
 kubectl apply -f demo/k8s/applications.yaml
 kubectl apply -f demo/observability/lgtm.yaml
+make -C demo alloy   # OTLP gateway every producer now exports to
 ```
 
 ```bash
@@ -230,6 +231,31 @@ are different claims. The submitted abstract mentions upgrades and dynamic cost
 control; the primary live sequence demonstrates initial enrollment and shared
 ownership. Do not announce a live upgrade or telemetry-bill result that is not
 shown. Detailed release and scope experiments belong after the core rehearsal.
+
+## Send to Grafana Cloud
+
+Every producer (Java agent, injector policy, OBI) exports OTLP to the in-cluster
+Grafana Alloy Service `alloy.observability.svc.cluster.local:4318`. Alloy always
+forwards to the local `lgtm` stack and, optionally, to Grafana Cloud.
+
+1. In the Grafana Cloud portal open your stack, then the **OpenTelemetry** tile
+   (Configure). Copy the OTLP endpoint and instance ID, and generate a token.
+2. Create the Secret (never commit it; `observability/alloy/grafana-cloud-otlp.secret.example.yaml` shows the shape):
+
+```bash
+kubectl create secret generic grafana-cloud-otlp -n observability \
+  --from-literal=GRAFANA_CLOUD_OTLP_ENDPOINT=https://otlp-gateway-<zone>.grafana.net/otlp \
+  --from-literal=GRAFANA_CLOUD_INSTANCE_ID=<instance id> \
+  --from-literal=GRAFANA_CLOUD_API_KEY=<token>
+make -C demo alloy-cloud
+```
+
+Use `make -C demo alloy` to go back to local-only. Traces are tail sampled in
+Alloy (proposal, not measured): all error traces, `app.checkout.outcome` of
+`failed_before_commit` or `committed_downstream_failed`, and traces with
+`app.pricing.source=store` are kept; 20% of the rest. Metrics and logs are not
+sampled. Head sampling must stay `parentbased` with ratio 1 so Alloy sees whole
+traces. Alloy runs one replica because tail sampling needs all spans of a trace.
 
 ## Independent setup and technical reference
 

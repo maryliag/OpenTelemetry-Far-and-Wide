@@ -59,11 +59,11 @@ data:
     metrics:
       features: [application]
     otel_metrics_export:
-      endpoint: http://lgtm.observability.svc.cluster.local:4318
+      endpoint: http://alloy.observability.svc.cluster.local:4318
       protocol: http/protobuf
       interval: 5s
     otel_traces_export:
-      endpoint: http://lgtm.observability.svc.cluster.local:4318
+      endpoint: http://alloy.observability.svc.cluster.local:4318
       protocol: http/protobuf
       batch_timeout: 1s
 ---
